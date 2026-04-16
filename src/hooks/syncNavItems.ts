@@ -18,21 +18,53 @@ async function syncNavToHeader(payload: any) {
   // 2. Fetch all pages so we can distinguish between page links and manual external links
   const allPages = await payload.find({ collection: 'pages', limit: 1000, depth: 0 })
   const allPageIds = new Set(allPages.docs.map((p: any) => p.id))
+  const pageIdToUrl = new Map(
+    allPages.docs.map((p: any) => [String(p.id), p.slug === 'home' ? '/' : `/${p.slug}`]),
+  )
   const allPageUrls = new Set(allPages.docs.map((p: any) => p.slug === 'home' ? '/' : `/${p.slug}`))
 
   // 3. Filter out existing nav items that belong to pages (we will rebuild them). 
   // This leaves behind completely manual/external links so they don't get deleted!
   const manualNavItems = existingNav.filter((item: any) => !allPageUrls.has(item.url))
 
-  const sanitizeChildren = (children: any[] | null | undefined) => {
+  const isValidPageRef = (pageRef: any) => {
+    if (typeof pageRef === 'number') return allPageIds.has(pageRef)
+    if (typeof pageRef === 'string') return allPageIds.has(Number(pageRef)) || allPageIds.has(pageRef)
+    if (pageRef && typeof pageRef === 'object' && 'id' in pageRef) return allPageIds.has(pageRef.id)
+    return false
+  }
+
+  const sanitizeChildren = (children: any[] | null | undefined): any[] => {
     if (!Array.isArray(children)) return []
-    return children.filter((child) => {
+
+    return children
+      .filter((child) => isValidPageRef(child?.page))
+      .map((child) => ({
+        ...child,
+        childItems: sanitizeChildren(child?.childItems),
+      }))
+  }
+
+  const collectChildPageUrls = (children: any[] | null | undefined, result: Set<string>) => {
+    if (!Array.isArray(children)) return
+
+    for (const child of children) {
       const pageRef = child?.page
-      if (typeof pageRef === 'number') return allPageIds.has(pageRef)
-      if (typeof pageRef === 'string') return allPageIds.has(Number(pageRef)) || allPageIds.has(pageRef)
-      if (pageRef && typeof pageRef === 'object' && 'id' in pageRef) return allPageIds.has(pageRef.id)
-      return false
-    })
+      const pageId =
+        typeof pageRef === 'number'
+          ? String(pageRef)
+          : typeof pageRef === 'string'
+            ? pageRef
+            : pageRef && typeof pageRef === 'object' && 'id' in pageRef
+              ? String(pageRef.id)
+              : null
+
+      if (pageId && pageIdToUrl.has(pageId)) {
+        result.add(pageIdToUrl.get(pageId) as string)
+      }
+
+      collectChildPageUrls(child?.childItems, result)
+    }
   }
 
   // 4. Fetch the pages that SHOULD be in the nav
@@ -76,26 +108,77 @@ async function syncNavToHeader(payload: any) {
   const nextHiddenUrls = [...hiddenPageUrls].filter((url) => activePageUrls.has(url))
   const nextHiddenSet = new Set(nextHiddenUrls)
 
-  // 5. Build the new page links, but PRESERVE their existing `children` submenus
-  const pageNavItems = activePages.docs.map((page: any) => {
-    const url = page.slug === 'home' ? '/' : `/${page.slug}`
+  // 5. Build page links from active pages, preserving submenu children from existing nav items.
+  const activePageByUrl = new Map(
+    activePages.docs.map((page: any) => [page.slug === 'home' ? '/' : `/${page.slug}`, page]),
+  )
+  const childPageUrls = new Set<string>()
+  for (const item of existingNav) {
+    collectChildPageUrls(item?.children, childPageUrls)
+  }
+
+  const buildPageNavItem = (url: string) => {
+    const page = activePageByUrl.get(url)
+    if (!page) return null
     const previousItem = existingNav.find((item: any) => item.url === url)
+
     return {
       label: page.title,
-      url: url,
-      children: sanitizeChildren(previousItem?.children), // Keep valid submenus only.
+      url,
+      isVisible: previousItem?.isVisible !== false,
+      children: sanitizeChildren(previousItem?.children),
     }
-  }).filter((item: any) => !nextHiddenSet.has(item.url))
+  }
 
-  // Combine them: Page links first (sorted by navOrder), then any manual links at the end
-  const navItems = [...pageNavItems, ...manualNavItems]
+  // Preserve the current admin-defined order as much as possible.
+  // Existing manual links stay where they are, active page links are refreshed in place,
+  // inactive page links are removed, and newly eligible pages are appended.
+  const navItems: any[] = []
+  const includedPageUrls = new Set<string>()
+
+  for (const item of existingNav) {
+    const url = item?.url
+    if (typeof url === 'string' && activePageByUrl.has(url)) {
+      if (!nextHiddenSet.has(url) && !childPageUrls.has(url)) {
+        const nextPageItem = buildPageNavItem(url)
+        if (nextPageItem) {
+          navItems.push(nextPageItem)
+          includedPageUrls.add(url)
+        }
+      }
+      continue
+    }
+
+    // Remove stale page links for pages that are no longer eligible for nav sync.
+    if (typeof url === 'string' && allPageUrls.has(url) && !activePageByUrl.has(url)) {
+      continue
+    }
+
+    navItems.push(item)
+  }
+
+  // Auto-add new pages that should appear in nav but aren't present yet.
+  for (const page of activePages.docs) {
+    const url = page.slug === 'home' ? '/' : `/${page.slug}`
+    if (nextHiddenSet.has(url) || includedPageUrls.has(url) || childPageUrls.has(url)) continue
+
+    const nextPageItem = buildPageNavItem(url)
+    if (nextPageItem) {
+      navItems.push(nextPageItem)
+      includedPageUrls.add(url)
+    }
+  }
+
+  const syncedPageUrls = navItems
+    .map((item: any) => item?.url)
+    .filter((url: unknown): url is string => typeof url === 'string' && activePageByUrl.has(url))
 
   await payload.updateGlobal({
     slug: 'header',
     data: {
       navItems,
       navSyncHiddenPageUrls: nextHiddenUrls.map((url) => ({ url })),
-      navSyncLastSyncedPageUrls: pageNavItems.map((item: any) => ({ url: item.url })),
+      navSyncLastSyncedPageUrls: syncedPageUrls.map((url) => ({ url })),
     },
     overrideAccess: true,
   })

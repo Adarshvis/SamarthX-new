@@ -34,9 +34,17 @@ interface HeaderData {
   navItems?: {
     label: string
     url?: string | null
+    isVisible?: boolean | null
     children?: {
       page?: { title?: string | null; slug?: string | null } | null
       label?: string | null
+      isVisible?: boolean | null
+      childItems?: {
+        page?: { title?: string | null; slug?: string | null } | null
+        label?: string | null
+        isVisible?: boolean | null
+        id?: string | null
+      }[] | null
       id?: string | null
     }[] | null
     id?: string | null
@@ -96,6 +104,12 @@ export default function Header({ data }: HeaderProps) {
   const leftHeight = data.leftLogo?.height || 50
   const leftMaxWidth = data.leftLogo?.maxWidth || 200
   const navAlignment = data.navAlignment || 'center'
+  const visibleNavItems = (data.navItems || []).filter((item) => item.isVisible !== false)
+  const getVisibleChildren = (item: NonNullable<HeaderData['navItems']>[number]) =>
+    (item.children || []).filter((child) => child.isVisible !== false)
+  const getVisibleGrandChildren = (child: NonNullable<NonNullable<HeaderData['navItems']>[number]['children']>[number]) =>
+    (child.childItems || []).filter((nested) => nested.isVisible !== false)
+  const toPageUrl = (slug?: string | null) => (slug === 'home' ? '/' : slug ? `/${slug}` : null)
   const navAlignWrapperClass =
     navAlignment === 'left'
       ? 'justify-start'
@@ -140,13 +154,17 @@ export default function Header({ data }: HeaderProps) {
           {/* Center Desktop Navigation */}
           <div className={`hidden md:flex flex-1 items-center ${navAlignWrapperClass}`}>
             <div className="flex items-center gap-8">
-              {(data.navItems || []).map((item) => {
-                const hasChildren = item.children && item.children.length > 0
+              {visibleNavItems.map((item) => {
+                const visibleChildren = getVisibleChildren(item)
+                const hasChildren = visibleChildren.length > 0
                 const active = hasChildren
-                  ? item.children?.some((child) => {
-                      const slug = child.page?.slug
-                      return isActive(slug === 'home' ? '/' : `/${slug}`)
-                    }) || false
+                  ? visibleChildren.some((child) => {
+                      const childUrl = toPageUrl(child.page?.slug)
+                      const nestedActive = getVisibleGrandChildren(child).some((nestedChild) =>
+                        isActive(toPageUrl(nestedChild.page?.slug)),
+                      )
+                      return isActive(childUrl) || nestedActive
+                    })
                   : isActive(item.url)
 
                 return (
@@ -198,25 +216,52 @@ export default function Header({ data }: HeaderProps) {
                           {item.label}
                           <ChevronDown size={14} />
                         </button>
-                        {item.children && item.children.length > 0 && (
+                        {visibleChildren.length > 0 && (
                           <div className="absolute top-full left-0 mt-0 bg-white rounded-b-lg shadow-lg border border-gray-200 py-1 min-w-[200px] hidden group-hover:block z-50">
-                            {item.children.map((child) => {
-                              const childSlug = child.page?.slug
-                              const childUrl = childSlug === 'home' ? '/' : `/${childSlug}`
+                            {visibleChildren.map((child) => {
+                              const childUrl = toPageUrl(child.page?.slug)
                               const childLabel = child.label || child.page?.title || ''
                               const childActive = isActive(childUrl)
+                              const visibleGrandChildren = getVisibleGrandChildren(child)
                               return (
-                                <a
-                                  key={child.id || childLabel}
-                                  href={childUrl}
-                                  className={`block px-4 py-2 text-base transition-colors ${
-                                    childActive
-                                      ? 'text-[#1A73E9] font-semibold'
-                                      : 'text-gray-900 hover:text-[#1A73E9] hover:bg-gray-50'
-                                  }`}
-                                >
-                                  {childLabel}
-                                </a>
+                                <div key={child.id || childLabel}>
+                                  {childUrl ? (
+                                    <a
+                                      href={childUrl}
+                                      className={`block px-4 py-2 text-base transition-colors ${
+                                        childActive
+                                          ? 'text-[#1A73E9] font-semibold'
+                                          : 'text-gray-900 hover:text-[#1A73E9] hover:bg-gray-50'
+                                      }`}
+                                    >
+                                      {childLabel}
+                                    </a>
+                                  ) : (
+                                    <div className="px-4 py-2 text-base font-medium text-gray-900">{childLabel}</div>
+                                  )}
+
+                                  {visibleGrandChildren.map((nestedChild) => {
+                                    const nestedUrl = toPageUrl(nestedChild.page?.slug)
+                                    const nestedLabel = nestedChild.label || nestedChild.page?.title || ''
+                                    const nestedActive = isActive(nestedUrl)
+
+                                    if (!nestedUrl) return null
+
+                                    return (
+                                      <a
+                                        key={nestedChild.id || `${child.id || childLabel}-${nestedLabel}`}
+                                        href={nestedUrl}
+                                        className={`block pl-8 pr-4 py-2 text-sm transition-colors ${
+                                          nestedActive
+                                            ? 'text-[#1A73E9] font-semibold bg-blue-50'
+                                            : 'text-gray-700 hover:text-[#1A73E9] hover:bg-gray-50'
+                                        }`}
+                                      >
+                                        {nestedLabel}
+                                      </a>
+                                    )
+                                  })}
+                                </div>
                               )
                             })}
                           </div>
@@ -290,19 +335,23 @@ export default function Header({ data }: HeaderProps) {
       </div>
 
       {/* ── Mobile Navigation Bar ── */}
-      {data.navItems && data.navItems.length > 0 && (
+      {visibleNavItems.length > 0 && (
         <nav className="md:hidden bg-white border-b border-gray-200 pb-[5px]">
 
           {/* Mobile Nav */}
           {mobileOpen && (
             <div className="md:hidden border-t border-gray-200 px-4 py-3 bg-white">
-              {data.navItems.map((item) => {
-                const hasChildren = item.children && item.children.length > 0
+              {visibleNavItems.map((item) => {
+                const visibleChildren = getVisibleChildren(item)
+                const hasChildren = visibleChildren.length > 0
                 const active = hasChildren
-                  ? item.children?.some((child) => {
-                      const slug = child.page?.slug
-                      return isActive(slug === 'home' ? '/' : `/${slug}`)
-                    }) || false
+                  ? visibleChildren.some((child) => {
+                      const childUrl = toPageUrl(child.page?.slug)
+                      const nestedActive = getVisibleGrandChildren(child).some((nestedChild) =>
+                        isActive(toPageUrl(nestedChild.page?.slug)),
+                      )
+                      return isActive(childUrl) || nestedActive
+                    })
                   : isActive(item.url)
 
                 return (
@@ -323,22 +372,48 @@ export default function Header({ data }: HeaderProps) {
                       <div className={`py-2.5 text-base font-medium ${
                         active ? 'text-[#1A73E9]' : 'text-gray-900'
                       }`}>{item.label}</div>
-                      {item.children?.map((child) => {
-                        const childSlug = child.page?.slug
-                        const childUrl = childSlug === 'home' ? '/' : `/${childSlug}`
+                      {visibleChildren.map((child) => {
+                        const childUrl = toPageUrl(child.page?.slug)
                         const childLabel = child.label || child.page?.title || ''
+                        const visibleGrandChildren = getVisibleGrandChildren(child)
                         return (
-                          <a
-                            key={child.id || childLabel}
-                            href={childUrl}
-                            className={`block py-2 pl-4 text-base transition-colors ${
-                              isActive(childUrl)
-                                ? 'text-[#1A73E9] font-semibold'
-                                : 'text-gray-500 hover:text-[#1A73E9]'
-                            }`}
-                          >
-                            {childLabel}
-                          </a>
+                          <div key={child.id || childLabel}>
+                            {childUrl ? (
+                              <a
+                                href={childUrl}
+                                className={`block py-2 pl-4 text-base transition-colors ${
+                                  isActive(childUrl)
+                                    ? 'text-[#1A73E9] font-semibold'
+                                    : 'text-gray-500 hover:text-[#1A73E9]'
+                                }`}
+                              >
+                                {childLabel}
+                              </a>
+                            ) : (
+                              <div className="block py-2 pl-4 text-base font-medium text-gray-700">{childLabel}</div>
+                            )}
+
+                            {visibleGrandChildren.map((nestedChild) => {
+                              const nestedUrl = toPageUrl(nestedChild.page?.slug)
+                              const nestedLabel = nestedChild.label || nestedChild.page?.title || ''
+
+                              if (!nestedUrl) return null
+
+                              return (
+                                <a
+                                  key={nestedChild.id || `${child.id || childLabel}-${nestedLabel}`}
+                                  href={nestedUrl}
+                                  className={`block py-1.5 pl-8 text-sm transition-colors ${
+                                    isActive(nestedUrl)
+                                      ? 'text-[#1A73E9] font-semibold'
+                                      : 'text-gray-500 hover:text-[#1A73E9]'
+                                  }`}
+                                >
+                                  {nestedLabel}
+                                </a>
+                              )
+                            })}
+                          </div>
                         )
                       })}
                     </>

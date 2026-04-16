@@ -11,7 +11,9 @@ export const roles: { label: string; value: Role }[] = [
 
 function hasRole(user: any, role: Role[]): boolean {
   if (!user?.roles) return false
-  return user.roles.some((r: string) => role.includes(r as Role))
+
+  const userRoles = Array.isArray(user.roles) ? user.roles : [user.roles]
+  return userRoles.some((r: string) => role.includes(r as Role))
 }
 
 export const isAdmin = (user: any): boolean => hasRole(user, ['super_admin'])

@@ -1,5 +1,5 @@
 import type { GlobalConfig } from 'payload'
-import { publicAccess, adminAccess } from '../access/roles'
+import { publicAccess, editorAccess } from '../access/roles'
 
 async function sanitizeHeaderChildPageRefs(data: any, payload: any) {
   if (!data || !Array.isArray(data.navItems)) return data
@@ -7,19 +7,29 @@ async function sanitizeHeaderChildPageRefs(data: any, payload: any) {
   const pages = await payload.find({ collection: 'pages', limit: 1000, depth: 0 })
   const validPageIds = new Set(pages.docs.map((doc: any) => String(doc.id)))
 
+  const isValidPageRef = (pageRef: any) => {
+    if (!pageRef) return false
+    if (typeof pageRef === 'object' && 'id' in pageRef) return validPageIds.has(String(pageRef.id))
+    return validPageIds.has(String(pageRef))
+  }
+
+  const sanitizeNestedChildren = (children: any) => {
+    if (!Array.isArray(children)) return []
+
+    return children
+      .filter((child: any) => isValidPageRef(child?.page))
+      .map((child: any) => ({
+        ...child,
+        childItems: sanitizeNestedChildren(child?.childItems),
+      }))
+  }
+
   data.navItems = data.navItems.map((item: any) => {
     if (!Array.isArray(item?.children)) return item
 
-    const children = item.children.filter((child: any) => {
-      const pageRef = child?.page
-      if (!pageRef) return false
-      if (typeof pageRef === 'object' && 'id' in pageRef) return validPageIds.has(String(pageRef.id))
-      return validPageIds.has(String(pageRef))
-    })
-
     return {
       ...item,
-      children,
+      children: sanitizeNestedChildren(item.children),
     }
   })
 
@@ -36,7 +46,7 @@ export const Header: GlobalConfig = {
   },
   access: {
     read: publicAccess,
-    update: adminAccess,
+    update: editorAccess,
   },
   fields: [
     // ── Top Bar (optional) ──
@@ -220,6 +230,15 @@ export const Header: GlobalConfig = {
           },
         },
         {
+          name: 'isVisible',
+          type: 'checkbox',
+          defaultValue: true,
+          label: 'Is Visible',
+          admin: {
+            description: 'Hide this menu item on the public site without deleting it.',
+          },
+        },
+        {
           name: 'children',
           type: 'array',
           label: 'Submenu Items',
@@ -243,6 +262,51 @@ export const Header: GlobalConfig = {
               admin: {
                 description: 'Override label (uses page title if blank)',
               },
+            },
+            {
+              name: 'isVisible',
+              type: 'checkbox',
+              defaultValue: true,
+              label: 'Is Visible',
+              admin: {
+                description: 'Hide this submenu item on the public site without deleting it.',
+              },
+            },
+            {
+              name: 'childItems',
+              type: 'array',
+              label: 'Child Submenu Items',
+              admin: {
+                description: 'Add one more nested level under this submenu item.',
+                initCollapsed: true,
+              },
+              fields: [
+                {
+                  name: 'page',
+                  type: 'relationship',
+                  relationTo: 'pages',
+                  required: true,
+                  admin: {
+                    description: 'Select a page to link to',
+                  },
+                },
+                {
+                  name: 'label',
+                  type: 'text',
+                  admin: {
+                    description: 'Override label (uses page title if blank)',
+                  },
+                },
+                {
+                  name: 'isVisible',
+                  type: 'checkbox',
+                  defaultValue: true,
+                  label: 'Is Visible',
+                  admin: {
+                    description: 'Hide this nested submenu item on the public site without deleting it.',
+                  },
+                },
+              ],
             },
           ],
         },

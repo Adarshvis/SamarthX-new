@@ -11,6 +11,9 @@ import * as migration_20260408_070000_convert_flex_feature_cards_text_to_richtex
 import * as migration_20260408_080000_add_highlight_cards_style_controls from './20260408_080000_add_highlight_cards_style_controls';
 import * as migration_20260408_090000_add_dashboard_mock_layout_variant from './20260408_090000_add_dashboard_mock_layout_variant';
 import * as migration_20260416_010000_add_analytics_dashboard from './20260416_010000_add_analytics_dashboard';
+import * as migration_20260416_213000_add_header_nav_visibility_flags from './20260416_213000_add_header_nav_visibility_flags';
+import * as migration_20260416_214500_add_header_nested_children from './20260416_214500_add_header_nested_children';
+import * as migration_20260416_221500_rename_nested_children_to_child_items from './20260416_221500_rename_nested_children_to_child_items';
 
 export const migrations = [
   {
@@ -77,5 +80,20 @@ export const migrations = [
     up: migration_20260416_010000_add_analytics_dashboard.up,
     down: migration_20260416_010000_add_analytics_dashboard.down,
     name: '20260416_010000_add_analytics_dashboard',
+  },
+  {
+    up: migration_20260416_213000_add_header_nav_visibility_flags.up,
+    down: migration_20260416_213000_add_header_nav_visibility_flags.down,
+    name: '20260416_213000_add_header_nav_visibility_flags',
+  },
+  {
+    up: migration_20260416_214500_add_header_nested_children.up,
+    down: migration_20260416_214500_add_header_nested_children.down,
+    name: '20260416_214500_add_header_nested_children',
+  },
+  {
+    up: migration_20260416_221500_rename_nested_children_to_child_items.up,
+    down: migration_20260416_221500_rename_nested_children_to_child_items.down,
+    name: '20260416_221500_rename_nested_children_to_child_items',
   },
 ];

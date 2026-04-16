@@ -3353,6 +3353,10 @@ export interface Header {
          */
         url?: string | null;
         /**
+         * Hide this menu item on the public site without deleting it.
+         */
+        isVisible?: boolean | null;
+        /**
          * Add dropdown/submenu items under this menu item
          */
         children?:
@@ -3365,6 +3369,30 @@ export interface Header {
                * Override label (uses page title if blank)
                */
               label?: string | null;
+              /**
+               * Hide this submenu item on the public site without deleting it.
+               */
+              isVisible?: boolean | null;
+              /**
+               * Add one more nested level under this submenu item.
+               */
+              childItems?:
+                | {
+                    /**
+                     * Select a page to link to
+                     */
+                    page: number | Page;
+                    /**
+                     * Override label (uses page title if blank)
+                     */
+                    label?: string | null;
+                    /**
+                     * Hide this nested submenu item on the public site without deleting it.
+                     */
+                    isVisible?: boolean | null;
+                    id?: string | null;
+                  }[]
+                | null;
               id?: string | null;
             }[]
           | null;
@@ -3539,11 +3567,21 @@ export interface HeaderSelect<T extends boolean = true> {
     | {
         label?: T;
         url?: T;
+        isVisible?: T;
         children?:
           | T
           | {
               page?: T;
               label?: T;
+              isVisible?: T;
+              childItems?:
+                | T
+                | {
+                    page?: T;
+                    label?: T;
+                    isVisible?: T;
+                    id?: T;
+                  };
               id?: T;
             };
         id?: T;
