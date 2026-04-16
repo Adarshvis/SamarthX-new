@@ -1,30 +1,55 @@
 import type { GlobalConfig } from 'payload'
 import { publicAccess, editorAccess } from '../access/roles'
 
-async function sanitizeHeaderChildPageRefs(data: any, payload: any) {
+type HeaderPageRef = { id?: unknown } | string | number | null | undefined
+
+interface HeaderNestedChild {
+  page?: HeaderPageRef
+  childItems?: HeaderNestedChild[]
+  [key: string]: unknown
+}
+
+interface HeaderNavItemDraft {
+  children?: HeaderNestedChild[]
+  [key: string]: unknown
+}
+
+interface HeaderDraft {
+  navItems?: HeaderNavItemDraft[]
+  [key: string]: unknown
+}
+
+interface PayloadLike {
+  find: (args: { collection: 'pages'; limit: number; depth: number }) => Promise<{ docs: Array<{ id: unknown }> }>
+}
+
+async function sanitizeHeaderChildPageRefs(data: HeaderDraft | null | undefined, payload: PayloadLike) {
   if (!data || !Array.isArray(data.navItems)) return data
 
   const pages = await payload.find({ collection: 'pages', limit: 1000, depth: 0 })
-  const validPageIds = new Set(pages.docs.map((doc: any) => String(doc.id)))
+  const validPageIds = new Set(pages.docs.map((doc) => String(doc.id)))
 
-  const isValidPageRef = (pageRef: any) => {
+  const isValidPageRef = (pageRef: HeaderPageRef) => {
     if (!pageRef) return false
     if (typeof pageRef === 'object' && 'id' in pageRef) return validPageIds.has(String(pageRef.id))
     return validPageIds.has(String(pageRef))
   }
 
-  const sanitizeNestedChildren = (children: any) => {
+  const sanitizeNestedChildren = (children: unknown): HeaderNestedChild[] => {
     if (!Array.isArray(children)) return []
 
     return children
-      .filter((child: any) => isValidPageRef(child?.page))
-      .map((child: any) => ({
+      .filter((child): child is HeaderNestedChild => {
+        if (!child || typeof child !== 'object') return false
+        return isValidPageRef((child as HeaderNestedChild).page)
+      })
+      .map((child) => ({
         ...child,
         childItems: sanitizeNestedChildren(child?.childItems),
       }))
   }
 
-  data.navItems = data.navItems.map((item: any) => {
+  data.navItems = data.navItems.map((item) => {
     if (!Array.isArray(item?.children)) return item
 
     return {

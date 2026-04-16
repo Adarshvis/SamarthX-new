@@ -161,7 +161,7 @@ export default buildConfig({
               defaultValue: true,
             },
           ],
-        } as any,
+        } as never,
         payment: false,
       },
       formOverrides: {

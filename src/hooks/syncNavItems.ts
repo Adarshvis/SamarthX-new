@@ -1,15 +1,21 @@
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook } from 'payload'
 
+interface SyncPageDoc {
+  id: number | string
+  slug: string
+  title: string
+}
+
 async function syncNavToHeader(payload: any) {
   // 1. Fetch current header to preserve manual items and submenus
   const header = await payload.findGlobal({ slug: 'header', depth: 0 })
   const existingNav = header.navItems || []
-  const hiddenPageUrls = new Set(
+  const hiddenPageUrls: Set<string> = new Set(
     (header.navSyncHiddenPageUrls || [])
       .map((item: { url?: string }) => item?.url)
       .filter((url: unknown): url is string => typeof url === 'string' && url.length > 0),
   )
-  const lastSyncedPageUrls = new Set(
+  const lastSyncedPageUrls: Set<string> = new Set(
     (header.navSyncLastSyncedPageUrls || [])
       .map((item: { url?: string }) => item?.url)
       .filter((url: unknown): url is string => typeof url === 'string' && url.length > 0),
@@ -17,11 +23,12 @@ async function syncNavToHeader(payload: any) {
 
   // 2. Fetch all pages so we can distinguish between page links and manual external links
   const allPages = await payload.find({ collection: 'pages', limit: 1000, depth: 0 })
-  const allPageIds = new Set(allPages.docs.map((p: any) => p.id))
+  const allPageDocs = allPages.docs as SyncPageDoc[]
+  const allPageIds = new Set(allPageDocs.map((p) => p.id))
   const pageIdToUrl = new Map(
-    allPages.docs.map((p: any) => [String(p.id), p.slug === 'home' ? '/' : `/${p.slug}`]),
+    allPageDocs.map((p) => [String(p.id), p.slug === 'home' ? '/' : `/${p.slug}`] as const),
   )
-  const allPageUrls = new Set(allPages.docs.map((p: any) => p.slug === 'home' ? '/' : `/${p.slug}`))
+  const allPageUrls = new Set(allPageDocs.map((p) => p.slug === 'home' ? '/' : `/${p.slug}`))
 
   // 3. Filter out existing nav items that belong to pages (we will rebuild them). 
   // This leaves behind completely manual/external links so they don't get deleted!
@@ -75,12 +82,13 @@ async function syncNavToHeader(payload: any) {
     limit: 1000,
     depth: 0
   })
-  const activePageUrls = new Set(
-    activePages.docs.map((page: any) => (page.slug === 'home' ? '/' : `/${page.slug}`)),
+  const activePageDocs = activePages.docs as SyncPageDoc[]
+  const activePageUrls: Set<string> = new Set(
+    activePageDocs.map((page) => (page.slug === 'home' ? '/' : `/${page.slug}`)),
   )
 
   // Detect page links removed manually from Header nav after previous sync and persist them as hidden.
-  const currentPageUrlsInNav = new Set(
+  const currentPageUrlsInNav: Set<string> = new Set(
     existingNav
       .map((item: any) => item?.url)
       .filter((url: unknown): url is string => typeof url === 'string' && activePageUrls.has(url)),
@@ -110,7 +118,7 @@ async function syncNavToHeader(payload: any) {
 
   // 5. Build page links from active pages, preserving submenu children from existing nav items.
   const activePageByUrl = new Map(
-    activePages.docs.map((page: any) => [page.slug === 'home' ? '/' : `/${page.slug}`, page]),
+    activePageDocs.map((page) => [page.slug === 'home' ? '/' : `/${page.slug}`, page] as const),
   )
   const childPageUrls = new Set<string>()
   for (const item of existingNav) {
@@ -158,7 +166,7 @@ async function syncNavToHeader(payload: any) {
   }
 
   // Auto-add new pages that should appear in nav but aren't present yet.
-  for (const page of activePages.docs) {
+  for (const page of activePageDocs) {
     const url = page.slug === 'home' ? '/' : `/${page.slug}`
     if (nextHiddenSet.has(url) || includedPageUrls.has(url) || childPageUrls.has(url)) continue
 
